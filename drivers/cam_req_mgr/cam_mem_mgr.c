@@ -322,8 +322,10 @@ EXPORT_SYMBOL(cam_mem_get_cpu_buf);
 int cam_mem_mgr_cache_ops(struct cam_mem_cache_ops_cmd *cmd)
 {
 	int rc = 0, idx;
+#if !IS_REACHABLE(CONFIG_DMABUF_HEAPS)
 	uint32_t cache_dir;
 	unsigned long dmabuf_flag = 0;
+#endif
 
 	if (!atomic_read(&cam_mem_mgr_state)) {
 		CAM_ERR(CAM_MEM, "failed. mem_mgr not initialized");
@@ -349,15 +351,49 @@ int cam_mem_mgr_cache_ops(struct cam_mem_cache_ops_cmd *cmd)
 		goto end;
 	}
 
+#if !IS_REACHABLE(CONFIG_DMABUF_HEAPS)
 	rc = dma_buf_get_flags(tbl.bufq[idx].dma_buf, &dmabuf_flag);
 	if (rc) {
 		CAM_ERR(CAM_MEM, "cache get flags failed %d", rc);
 		goto end;
 	}
+#endif
 
 #if IS_REACHABLE(CONFIG_DMABUF_HEAPS)
-	CAM_DBG(CAM_MEM, "Calling dmap buf APIs for cache operations");
-	cache_dir = DMA_BIDIRECTIONAL;
+	/*
+	 * On non-coherent SMMU devices with mainline dmabuf heaps, system_heap
+	 * begin_cpu_access() syncs for CPU (invalidates cache for DMA_FROM_DEVICE /
+	 * DMA_BIDIRECTIONAL; no-op for DMA_TO_DEVICE) and end_cpu_access() syncs
+	 * for device (cleans/flushes dirty cache lines to RAM).
+	 * Calling end_cpu_access() during CAM_MEM_INV_CACHE would flush stale CPU
+	 * cache lines over hardware DMA output, corrupting captured frames.
+	 */
+	switch (cmd->mem_cache_ops) {
+	case CAM_MEM_CLEAN_CACHE:
+		rc = dma_buf_end_cpu_access(tbl.bufq[idx].dma_buf, DMA_TO_DEVICE);
+		if (rc)
+			CAM_ERR(CAM_MEM, "dma end access (clean) failed rc=%d", rc);
+		break;
+	case CAM_MEM_INV_CACHE:
+		rc = dma_buf_begin_cpu_access(tbl.bufq[idx].dma_buf, DMA_FROM_DEVICE);
+		if (rc)
+			CAM_ERR(CAM_MEM, "dma begin access (inv) failed rc=%d", rc);
+		break;
+	case CAM_MEM_CLEAN_INV_CACHE:
+		rc = dma_buf_end_cpu_access(tbl.bufq[idx].dma_buf, DMA_BIDIRECTIONAL);
+		if (rc) {
+			CAM_ERR(CAM_MEM, "dma end access (clean_inv) failed rc=%d", rc);
+			goto end;
+		}
+		rc = dma_buf_begin_cpu_access(tbl.bufq[idx].dma_buf, DMA_FROM_DEVICE);
+		if (rc)
+			CAM_ERR(CAM_MEM, "dma begin access (clean_inv) failed rc=%d", rc);
+		break;
+	default:
+		CAM_ERR(CAM_MEM, "invalid cache ops :%d", cmd->mem_cache_ops);
+		rc = -EINVAL;
+		break;
+	}
 #else
 	if (dmabuf_flag & ION_FLAG_CACHED) {
 		switch (cmd->mem_cache_ops) {
@@ -380,7 +416,7 @@ int cam_mem_mgr_cache_ops(struct cam_mem_cache_ops_cmd *cmd)
 		CAM_DBG(CAM_MEM, "BUF is not cached");
 		goto end;
 	}
-#endif
+
 	rc = dma_buf_begin_cpu_access(tbl.bufq[idx].dma_buf,
 		(cmd->mem_cache_ops == CAM_MEM_CLEAN_INV_CACHE) ?
 		DMA_BIDIRECTIONAL : DMA_TO_DEVICE);
@@ -395,6 +431,7 @@ int cam_mem_mgr_cache_ops(struct cam_mem_cache_ops_cmd *cmd)
 		CAM_ERR(CAM_MEM, "dma end access failed rc=%d", rc);
 		goto end;
 	}
+#endif
 
 end:
 	mutex_unlock(&tbl.bufq[idx].q_lock);
