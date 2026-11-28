@@ -3617,11 +3617,40 @@ static int cam_smmu_setup_cb(struct cam_context_bank_info *cb,
 
 	/* create a virtual mapping */
 	if (cb->io_support) {
+		u64 io_limit = 0;
+
 		cb->domain = iommu_get_domain_for_dev(dev);
 		if (IS_ERR(cb->domain)) {
 			CAM_ERR(CAM_SMMU, "Error: create domain Failed");
 			rc = -ENODEV;
 			goto end;
+		}
+
+		/*
+		 * Mainline dma-iommu allocates IOVAs top-down up to
+		 * min_not_zero(dma_mask, dev->bus_dma_limit) and ignores the
+		 * downstream qcom,iommu-dma-addr-pool / discard-region hooks.
+		 * Cap bus_dma_limit to the highest contiguous IO address below
+		 * any discard hole (e.g. 0xdfefffff for ICP, whose firmware
+		 * MMU faults on IOVAs >= 0xfef00000 and cannot use the
+		 * 0xdff00000..0xe0200000 discard gap) or to the IO region end.
+		 */
+		if (cb->discard_iova_start > cb->io_info.iova_start)
+			io_limit = (u64)cb->discard_iova_start - 1;
+		else if (cb->io_info.iova_len)
+			io_limit = (u64)cb->io_info.iova_start +
+				cb->io_info.iova_len - 1;
+
+		if (io_limit) {
+			dev->bus_dma_limit = min_not_zero(dev->bus_dma_limit,
+				io_limit);
+			CAM_INFO(CAM_SMMU,
+				"[%s] : bus_dma_limit=0x%llx (io=[0x%x..0x%llx], discard=0x%x)",
+				cb->name[0], (u64)dev->bus_dma_limit,
+				(u32)cb->io_info.iova_start,
+				(u64)cb->io_info.iova_start +
+					cb->io_info.iova_len - 1,
+				(u32)cb->discard_iova_start);
 		}
 
 		/* Enable custom iommu features, if applicable */
