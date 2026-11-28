@@ -261,10 +261,12 @@ int32_t cam_sensor_parse_dt(struct cam_sensor_ctrl_t *s_ctrl)
 	for (i = 0; i < soc_info->num_clk; i++) {
 		soc_info->clk[i] = devm_clk_get(soc_info->dev,
 					soc_info->clk_name[i]);
-		if (!soc_info->clk[i]) {
-			CAM_ERR(CAM_SENSOR, "get failed for %s",
-				 soc_info->clk_name[i]);
-			rc = -ENOENT;
+		if (IS_ERR_OR_NULL(soc_info->clk[i])) {
+			rc = IS_ERR(soc_info->clk[i]) ?
+				PTR_ERR(soc_info->clk[i]) : -ENOENT;
+			CAM_ERR(CAM_SENSOR, "get failed for %s rc=%d",
+				 soc_info->clk_name[i], rc);
+			soc_info->clk[i] = NULL;
 			return rc;
 		}
 	}

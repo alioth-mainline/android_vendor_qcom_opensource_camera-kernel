@@ -1187,8 +1187,9 @@ static int cam_soc_util_get_dt_regulator_info
 	soc_info->num_rgltr = 0;
 	count = of_property_count_strings(of_node, "regulator-names");
 	if (count != -EINVAL) {
-		if (count <= 0) {
-			CAM_ERR(CAM_UTIL, "no regulators found");
+		if (count <= 0 || count > CAM_SOC_MAX_REGULATOR) {
+			CAM_ERR(CAM_UTIL, "invalid regulators count %d (max %d)",
+				count, CAM_SOC_MAX_REGULATOR);
 			count = 0;
 			return -EINVAL;
 		}
@@ -1307,14 +1308,19 @@ int cam_soc_util_get_dt_properties(struct cam_hw_soc_info *soc_info)
 			soc_info->dev_name);
 		rc = 0;
 	} else {
-		soc_info->irq_line =
-			platform_get_resource_byname(soc_info->pdev,
-			IORESOURCE_IRQ, soc_info->irq_name);
-		if (!soc_info->irq_line) {
-			CAM_ERR(CAM_UTIL, "no irq resource");
-			rc = -ENODEV;
+		int irq = platform_get_irq_byname(soc_info->pdev,
+			soc_info->irq_name);
+		if (irq < 0) {
+			CAM_ERR(CAM_UTIL, "no irq resource (%s: %d)",
+				soc_info->irq_name, irq);
+			rc = irq;
 			return rc;
 		}
+		soc_info->irq_res.start = irq;
+		soc_info->irq_res.end = irq;
+		soc_info->irq_res.name = soc_info->irq_name;
+		soc_info->irq_res.flags = IORESOURCE_IRQ;
+		soc_info->irq_line = &soc_info->irq_res;
 	}
 
 	rc = of_property_read_string_index(of_node, "compatible", 0,
@@ -1419,8 +1425,17 @@ int cam_soc_util_regulator_enable(struct regulator *rgltr,
 
 		rc = regulator_set_voltage(
 			rgltr, rgltr_min_volt, rgltr_max_volt);
+		if (rc == -EINVAL && rgltr_min_volt &&
+			rgltr_min_volt == rgltr_max_volt) {
+			/* Mainline PM8008 uses 8mV steps vs downstream 1mV */
+			rc = regulator_set_voltage(rgltr,
+				rgltr_min_volt, rgltr_max_volt + 8000);
+		}
 		if (rc) {
-			CAM_ERR(CAM_UTIL, "%s set voltage failed", rgltr_name);
+			CAM_ERR(CAM_UTIL,
+				"%s set voltage [%u, %u] failed rc=%d",
+				rgltr_name, rgltr_min_volt,
+				rgltr_max_volt, rc);
 			return rc;
 		}
 
@@ -1623,10 +1638,12 @@ int cam_soc_util_request_platform_resource(
 	for (i = 0; i < soc_info->num_clk; i++) {
 		soc_info->clk[i] = clk_get(soc_info->dev,
 			soc_info->clk_name[i]);
-		if (!soc_info->clk[i]) {
-			CAM_ERR(CAM_UTIL, "get failed for %s",
-				soc_info->clk_name[i]);
-			rc = -ENOENT;
+		if (IS_ERR_OR_NULL(soc_info->clk[i])) {
+			rc = IS_ERR(soc_info->clk[i]) ?
+				PTR_ERR(soc_info->clk[i]) : -ENOENT;
+			CAM_ERR(CAM_UTIL, "get failed for %s rc=%d",
+				soc_info->clk_name[i], rc);
+			soc_info->clk[i] = NULL;
 			goto put_clk;
 		}
 	}
@@ -1667,7 +1684,6 @@ put_regulator:
 		i = soc_info->num_rgltr;
 	for (i = i - 1; i >= 0; i--) {
 		if (soc_info->rgltr[i]) {
-			regulator_disable(soc_info->rgltr[i]);
 			regulator_put(soc_info->rgltr[i]);
 			soc_info->rgltr[i] = NULL;
 		}
@@ -1698,7 +1714,8 @@ int cam_soc_util_release_platform_resource(struct cam_hw_soc_info *soc_info)
 	}
 
 	for (i = soc_info->num_clk - 1; i >= 0; i--) {
-		clk_put(soc_info->clk[i]);
+		if (!IS_ERR_OR_NULL(soc_info->clk[i]))
+			clk_put(soc_info->clk[i]);
 		soc_info->clk[i] = NULL;
 	}
 

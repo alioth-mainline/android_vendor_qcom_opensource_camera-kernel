@@ -10,6 +10,7 @@
 #include <cam_sensor_cmn_header.h>
 #include "cam_ois_core.h"
 #include "cam_ois_soc.h"
+#include "cam_ois_lc898124.h"
 #include "cam_sensor_util.h"
 #include "cam_debug_util.h"
 #include "cam_res_mgr_api.h"
@@ -302,8 +303,8 @@ static int cam_ois_fw_download(struct cam_ois_ctrl_t *o_ctrl)
 	const struct firmware             *fw = NULL;
 	const char                        *fw_name_prog = NULL;
 	const char                        *fw_name_coeff = NULL;
-	char                               name_prog[32] = {0};
-	char                               name_coeff[32] = {0};
+	char                               name_prog[64] = {0};
+	char                               name_coeff[64] = {0};
 	struct device                     *dev = &(o_ctrl->pdev->dev);
 	struct cam_sensor_i2c_reg_setting  i2c_reg_setting;
 	void                              *vaddr = NULL;
@@ -313,9 +314,9 @@ static int cam_ois_fw_download(struct cam_ois_ctrl_t *o_ctrl)
 		return -EINVAL;
 	}
 
-	snprintf(name_coeff, 32, "%s.coeff", o_ctrl->ois_name);
+	snprintf(name_coeff, sizeof(name_coeff), "%s.coeff", o_ctrl->ois_name);
 
-	snprintf(name_prog, 32, "%s.prog", o_ctrl->ois_name);
+	snprintf(name_prog, sizeof(name_prog), "%s.prog", o_ctrl->ois_name);
 
 	/* cast pointer as const pointer*/
 	fw_name_prog = name_prog;
@@ -586,7 +587,16 @@ static int cam_ois_pkt_parse(struct cam_ois_ctrl_t *o_ctrl, void *arg)
 		}
 
 		if (o_ctrl->ois_fw_flag) {
-			rc = cam_ois_fw_download(o_ctrl);
+			if (strstr(o_ctrl->ois_name, "lc898") ||
+			    strstr(o_ctrl->ois_name, "LC898")) {
+				o_ctrl->ois_module_vendor =
+					(o_ctrl->opcode.pheripheral & 0xFF00) >> 8;
+				o_ctrl->ois_actuator_vendor =
+					o_ctrl->opcode.pheripheral & 0xFF;
+				rc = cam_ois_lc898124_download_fw(o_ctrl);
+			} else {
+				rc = cam_ois_fw_download(o_ctrl);
+			}
 			if (rc) {
 				CAM_ERR(CAM_OIS, "Failed OIS FW Download");
 				goto pwr_dwn;
@@ -652,6 +662,10 @@ static int cam_ois_pkt_parse(struct cam_ois_ctrl_t *o_ctrl, void *arg)
 			CAM_ERR(CAM_OIS, "OIS pkt parsing failed: %d", rc);
 			return rc;
 		}
+
+		if (strstr(o_ctrl->ois_name, "lc898") ||
+		    strstr(o_ctrl->ois_name, "LC898"))
+			cam_ois_lc898124_wait_ready(o_ctrl);
 
 		rc = cam_ois_apply_settings(o_ctrl, i2c_reg_settings);
 		if (rc < 0) {
@@ -737,7 +751,11 @@ static int cam_ois_pkt_parse(struct cam_ois_ctrl_t *o_ctrl, void *arg)
 	if (!rc)
 		return rc;
 pwr_dwn:
-	cam_ois_power_down(o_ctrl);
+	cam_mem_put_cpu_buf(dev_config.packet_handle);
+	if (o_ctrl->cam_ois_state == CAM_OIS_CONFIG) {
+		cam_ois_power_down(o_ctrl);
+		o_ctrl->cam_ois_state = CAM_OIS_ACQUIRE;
+	}
 	return rc;
 }
 
@@ -913,8 +931,11 @@ int cam_ois_driver_cmd(struct cam_ois_ctrl_t *o_ctrl, void *arg)
 		}
 		o_ctrl->cam_ois_state = CAM_OIS_CONFIG;
 		break;
+	case CAM_GET_OIS_EIS_HALL:
+	case CAM_FLUSH_REQ:
+		break;
 	default:
-		CAM_ERR(CAM_OIS, "invalid opcode");
+		CAM_ERR(CAM_OIS, "invalid opcode: 0x%x", cmd->op_code);
 		goto release_mutex;
 	}
 release_mutex:

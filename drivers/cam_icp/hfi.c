@@ -902,8 +902,13 @@ int cam_hfi_init(uint8_t event_driven_mode, struct hfi_mem_info *hfi_mem,
 
 	if ((retry_cnt == HFI_MAX_POLL_TRY) &&
 		(status == ICP_INIT_RESP_RESET)) {
-		CAM_ERR(CAM_HFI, "Reached Max retries. status = %u",
-				status);
+		CAM_ERR(CAM_HFI, "Reached Max retries. status = %u a5_status=0x%x a5_ctrl=0x%x qtbl=0x%x shmem=0x%x secheap=0x%x",
+				status,
+				cam_io_r(icp_base + HFI_REG_A5_CSR_A5_STATUS),
+				cam_io_r(icp_base + HFI_REG_A5_CSR_A5_CONTROL),
+				(uint32_t)hfi_mem->qtbl.iova,
+				(uint32_t)hfi_mem->shmem.iova,
+				(uint32_t)hfi_mem->sec_heap.iova);
 		fw_version = cam_io_r(icp_base + HFI_REG_FW_VERSION);
 		CAM_ERR(CAM_HFI,
 			"hw version : : [%x], fw version : [%x]",

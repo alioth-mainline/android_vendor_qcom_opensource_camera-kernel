@@ -61,10 +61,12 @@ static int cam_ois_get_dt_data(struct cam_ois_ctrl_t *o_ctrl)
 	for (i = 0; i < soc_info->num_clk; i++) {
 		soc_info->clk[i] = devm_clk_get(soc_info->dev,
 			soc_info->clk_name[i]);
-		if (!soc_info->clk[i]) {
-			CAM_ERR(CAM_SENSOR, "get failed for %s",
-				soc_info->clk_name[i]);
-			rc = -ENOENT;
+		if (IS_ERR_OR_NULL(soc_info->clk[i])) {
+			rc = IS_ERR(soc_info->clk[i]) ?
+				PTR_ERR(soc_info->clk[i]) : -ENOENT;
+			CAM_ERR(CAM_OIS, "get failed for %s rc=%d",
+				soc_info->clk_name[i], rc);
+			soc_info->clk[i] = NULL;
 			return rc;
 		}
 	}
@@ -117,6 +119,21 @@ int cam_ois_driver_soc_init(struct cam_ois_ctrl_t *o_ctrl)
 	rc = cam_ois_get_dt_data(o_ctrl);
 	if (rc < 0)
 		CAM_DBG(CAM_OIS, "failed: ois get dt data rc %d", rc);
+
+	{
+		uint32_t val = 0;
+
+		o_ctrl->ois_gyro_position = of_property_read_u32(of_node,
+			"ois_gyro,position", &val) ? 3 : (uint8_t)val;
+		o_ctrl->ois_type = of_property_read_u32(of_node,
+			"ois,type", &val) ? CAM_OIS_MASTER : (uint8_t)val;
+		o_ctrl->ois_gyro_vendor = of_property_read_u32(of_node,
+			"ois_gyro,type", &val) ? 3 : (uint8_t)val;
+		o_ctrl->ois_module_vendor = of_property_read_u32(of_node,
+			"ois_module,vendor", &val) ? 0 : (uint8_t)val;
+		o_ctrl->ois_actuator_vendor = of_property_read_u32(of_node,
+			"ois_actuator,vednor", &val) ? 0 : (uint8_t)val;
+	}
 
 	return rc;
 }

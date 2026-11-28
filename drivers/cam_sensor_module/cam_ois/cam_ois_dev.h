@@ -32,6 +32,12 @@ enum cam_ois_state {
 	CAM_OIS_START,
 };
 
+enum cam_ois_type_vendor {
+	CAM_OIS_MASTER,
+	CAM_OIS_SLAVE,
+	CAM_OIS_TYPE_MAX,
+};
+
 /**
  * struct cam_ois_registered_driver_t - registered driver info
  * @platform_driver      :   flag indicates if platform driver is registered
@@ -122,6 +128,11 @@ struct cam_ois_ctrl_t {
 	uint8_t ois_fw_flag;
 	uint8_t is_ois_calib;
 	struct cam_ois_opcode opcode;
+	enum cam_ois_type_vendor ois_type;
+	uint8_t ois_gyro_position;
+	uint8_t ois_gyro_vendor;
+	uint8_t ois_actuator_vendor;
+	uint8_t ois_module_vendor;
 };
 
 /**

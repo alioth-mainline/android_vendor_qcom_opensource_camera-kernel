@@ -432,10 +432,12 @@ static int cam_mem_mgr_get_dma_heaps(void)
 	}
 
 	tbl.system_uncached_heap = dma_heap_find("qcom,system-uncached");
+	if (IS_ERR_OR_NULL(tbl.system_uncached_heap))
+		tbl.system_uncached_heap = dma_heap_find("system-uncached");
 	if (IS_ERR_OR_NULL(tbl.system_uncached_heap)) {
-		/* Mainline exposes cached "system" heap; force cached allocs */
-		CAM_DBG(CAM_MEM,
-			"qcom system-uncached heap not found, using system heap");
+		/* Fallback to cached system heap only if uncached heap is absent */
+		CAM_WARN(CAM_MEM,
+			"system-uncached heap not found, falling back to cached system heap");
 		tbl.system_uncached_heap = NULL;
 		tbl.force_cache_allocs = true;
 	}

@@ -41,7 +41,7 @@ struct gpio {
 #define CAM_SOC_MAX_BASE            CAM_SOC_MAX_BLOCK
 
 /* maximum number of device regulator */
-#define CAM_SOC_MAX_REGULATOR       5
+#define CAM_SOC_MAX_REGULATOR       8
 
 /* maximum number of device clock */
 #define CAM_SOC_MAX_CLK             32
@@ -125,6 +125,7 @@ struct cam_soc_gpio_data {
 	uint8_t cam_gpio_common_tbl_size;
 	struct gpio *cam_gpio_req_tbl;
 	uint8_t cam_gpio_req_tbl_size;
+	bool gpio_requested;
 };
 
 /**
@@ -188,6 +189,7 @@ struct cam_hw_soc_info {
 	const char                     *irq_name;
 	const char                     *label_name;
 	struct resource                *irq_line;
+	struct resource                 irq_res;
 	void                           *irq_data;
 	const char                     *compatible;
 

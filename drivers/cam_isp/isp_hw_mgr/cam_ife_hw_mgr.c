@@ -3043,9 +3043,11 @@ static int cam_ife_mgr_acquire_offline_out(
 	acquire_hw_info =
 		(struct cam_isp_acquire_hw_info *)acquire_args->acquire_info;
 	ife_ctx->num_in_ports = acquire_hw_info->num_inputs;
-	ife_ctx->in_ports = kzalloc(
+	ife_ctx->in_ports = kcalloc(acquire_hw_info->num_inputs,
 			sizeof(struct cam_isp_in_port_generic_info *),
 			GFP_KERNEL);
+	if (!ife_ctx->in_ports)
+		return -ENOMEM;
 	for (i = 0; i < acquire_hw_info->num_inputs; i++) {
 		rc = cam_ife_mgr_acquire_get_unified_structure(acquire_hw_info,
 			i, &input_size, &ife_ctx->in_ports[i]);
@@ -3132,9 +3134,13 @@ static int cam_ife_mgr_acquire_hw(void *hw_mgr_priv, void *acquire_hw_args)
 	}
 
 	ife_mgr_ctx->num_in_ports = acquire_hw_info->num_inputs;
-	ife_mgr_ctx->in_ports = kzalloc(
+	ife_mgr_ctx->in_ports = kcalloc(acquire_hw_info->num_inputs,
 			sizeof(struct cam_isp_in_port_generic_info *),
 			GFP_KERNEL);
+	if (!ife_mgr_ctx->in_ports) {
+		rc = -ENOMEM;
+		goto free_cdm;
+	}
 	/* acquire HW resources */
 	for (i = 0; i < acquire_hw_info->num_inputs; i++) {
 		rc = cam_ife_mgr_acquire_get_unified_structure(acquire_hw_info,
@@ -3201,11 +3207,17 @@ static int cam_ife_mgr_acquire_hw(void *hw_mgr_priv, void *acquire_hw_args)
 
 	return 0;
 free_mem:
-	for (i = 0; i < ife_mgr_ctx->num_in_ports; i++) {
-		kfree(ife_mgr_ctx->in_ports[i]->data);
-		kfree(ife_mgr_ctx->in_ports[i]);
+	if (ife_mgr_ctx->in_ports) {
+		for (i = 0; i < ife_mgr_ctx->num_in_ports; i++) {
+			if (ife_mgr_ctx->in_ports[i]) {
+				kfree(ife_mgr_ctx->in_ports[i]->data);
+				kfree(ife_mgr_ctx->in_ports[i]);
+			}
+		}
+		kfree(ife_mgr_ctx->in_ports);
+		ife_mgr_ctx->in_ports = NULL;
 	}
-	kfree(ife_mgr_ctx->in_ports);
+	ife_mgr_ctx->num_in_ports = 0;
 free_res:
 	cam_ife_hw_mgr_release_hw_for_ctx(ife_mgr_ctx);
 free_cdm:
@@ -4612,11 +4624,17 @@ static int cam_ife_mgr_release_hw(void *hw_mgr_priv,
 		return -EINVAL;
 	}
 	hw_mgr_ctx = (struct cam_ife_hw_mgr_ctx *)release_args->ctxt_to_hw_map;
-	for (i = 0; i < hw_mgr_ctx->num_in_ports; i++) {
-		kfree(hw_mgr_ctx->in_ports[i]->data);
-		kfree(hw_mgr_ctx->in_ports[i]);
+	if (hw_mgr_ctx->in_ports) {
+		for (i = 0; i < hw_mgr_ctx->num_in_ports; i++) {
+			if (hw_mgr_ctx->in_ports[i]) {
+				kfree(hw_mgr_ctx->in_ports[i]->data);
+				kfree(hw_mgr_ctx->in_ports[i]);
+			}
+		}
+		kfree(hw_mgr_ctx->in_ports);
+		hw_mgr_ctx->in_ports = NULL;
 	}
-	kfree(hw_mgr_ctx->in_ports);
+	hw_mgr_ctx->num_in_ports = 0;
 
 	ctx = hw_mgr_ctx->concr_ctx;
 	if (!ctx || !ctx->ctx_in_use) {

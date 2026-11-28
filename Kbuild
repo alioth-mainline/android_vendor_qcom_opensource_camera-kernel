@@ -55,7 +55,7 @@ ccflags-$(CONFIG_MSM_GLOBAL_SYNX) += -I$(CAMERA_KERNEL_ROOT)/drivers/synx -I$(CA
 
 # After creating lists, add content of 'ccflags-m' variable to 'ccflags-y' one.
 ccflags-y += ${ccflags-m}
-ccflags-y += -Wno-missing-prototypes -Wno-implicit-fallthrough -Wno-format -Wno-unused-function -Wno-unused-variable -Wno-array-bounds
+ccflags-y += -Wno-missing-prototypes -Wno-implicit-fallthrough -Wno-format -Wno-unused-function -Wno-unused-variable -Wno-array-bounds -D__NO_FORTIFY -fstrict-flex-arrays=0
 
 camera-y := \
 	drivers/cam_req_mgr/cam_req_mgr_core.o \
@@ -204,6 +204,8 @@ camera-$(CONFIG_SPECTRA_SENSOR) += \
 	drivers/cam_sensor_module/cam_ois/cam_ois_dev.o \
 	drivers/cam_sensor_module/cam_ois/cam_ois_core.o \
 	drivers/cam_sensor_module/cam_ois/cam_ois_soc.o \
+	drivers/cam_sensor_module/cam_ois/cam_ois_lc898124.o \
+	drivers/cam_sensor_module/cam_ois/onsemi_fw/LC898124/DownloadCmd.o \
 	drivers/cam_sensor_module/cam_sensor/cam_sensor_dev.o \
 	drivers/cam_sensor_module/cam_sensor/cam_sensor_core.o \
 	drivers/cam_sensor_module/cam_sensor/cam_sensor_soc.o \

@@ -1100,22 +1100,31 @@ int cam_sensor_util_request_gpio_table(
 	}
 
 	if (gpio_en) {
+		if (gpio_conf->gpio_requested) {
+			CAM_WARN(CAM_SENSOR, "GPIOs already requested");
+			return 0;
+		}
 		for (i = 0; i < size; i++) {
 			rc = cam_res_mgr_gpio_request(soc_info->dev,
 					gpio_tbl[i].gpio,
 					gpio_tbl[i].flags, gpio_tbl[i].label);
 			if (rc) {
-				/*
-				 * After GPIO request fails, contine to
-				 * apply new gpios, outout a error message
-				 * for driver bringup debug
-				 */
 				CAM_ERR(CAM_SENSOR, "gpio %d:%s request fails",
 					gpio_tbl[i].gpio, gpio_tbl[i].label);
+				while (--i >= 0)
+					cam_res_mgr_gpio_free_arry(
+						soc_info->dev, &gpio_tbl[i], 1);
+				return rc;
 			}
 		}
+		gpio_conf->gpio_requested = true;
 	} else {
+		if (!gpio_conf->gpio_requested) {
+			CAM_DBG(CAM_SENSOR, "GPIOs already freed");
+			return 0;
+		}
 		cam_res_mgr_gpio_free_arry(soc_info->dev, gpio_tbl, size);
+		gpio_conf->gpio_requested = false;
 	}
 
 	return rc;
