@@ -11,10 +11,6 @@
 #include <linux/dma-buf.h>
 #include <linux/debugfs.h>
 #include <linux/version.h>
-#if IS_REACHABLE(CONFIG_DMABUF_HEAPS)
-#include <linux/mem-buf.h>
-#include <soc/qcom/secure_buffer.h>
-#endif
 
 #include "cam_compat.h"
 #include "cam_req_mgr_util.h"
@@ -426,39 +422,30 @@ static int cam_mem_mgr_get_dma_heaps(void)
 	tbl.secure_display_heap = NULL;
 
 	tbl.system_heap = dma_heap_find("qcom,system");
+	if (IS_ERR_OR_NULL(tbl.system_heap))
+		tbl.system_heap = dma_heap_find("system");
 	if (IS_ERR_OR_NULL(tbl.system_heap)) {
 		rc = PTR_ERR(tbl.system_heap);
-		CAM_ERR(CAM_MEM, "qcom system heap not found, rc=%d", rc);
+		CAM_ERR(CAM_MEM, "system dma_heap not found, rc=%d", rc);
 		tbl.system_heap = NULL;
 		goto put_heaps;
 	}
 
 	tbl.system_uncached_heap = dma_heap_find("qcom,system-uncached");
 	if (IS_ERR_OR_NULL(tbl.system_uncached_heap)) {
-		if (tbl.force_cache_allocs) {
-			/* optional, we anyway do not use uncached */
-			CAM_DBG(CAM_MEM,
-				"qcom system-uncached heap not found, err=%d",
-				PTR_ERR(tbl.system_uncached_heap));
-			tbl.system_uncached_heap = NULL;
-		} else {
-			/* fatal, must need uncached heaps */
-			rc = PTR_ERR(tbl.system_uncached_heap);
-			CAM_ERR(CAM_MEM,
-				"qcom system-uncached heap not found, rc=%d",
-				rc);
-			tbl.system_uncached_heap = NULL;
-			goto put_heaps;
-		}
+		/* Mainline exposes cached "system" heap; force cached allocs */
+		CAM_DBG(CAM_MEM,
+			"qcom system-uncached heap not found, using system heap");
+		tbl.system_uncached_heap = NULL;
+		tbl.force_cache_allocs = true;
 	}
 
 	tbl.secure_display_heap = dma_heap_find("qcom,display");
 	if (IS_ERR_OR_NULL(tbl.secure_display_heap)) {
-		rc = PTR_ERR(tbl.secure_display_heap);
-		CAM_ERR(CAM_MEM, "qcom,display heap not found, rc=%d",
-			rc);
+		/* optional on mainline (non-secure camera only) */
+		CAM_DBG(CAM_MEM, "qcom,display heap not found, err=%ld",
+			PTR_ERR(tbl.secure_display_heap));
 		tbl.secure_display_heap = NULL;
-		goto put_heaps;
 	}
 
 	tbl.camera_heap = dma_heap_find("qcom,camera");
@@ -499,31 +486,25 @@ static int cam_mem_util_get_dma_buf(size_t len,
 	struct timespec64 ts1, ts2;
 	long microsec = 0;
 	bool use_cached_heap = false;
-	struct mem_buf_lend_kernel_arg arg;
-	int vmids[CAM_MAX_VMIDS];
-	int perms[CAM_MAX_VMIDS];
-	int num_vmids = 0;
 
 	if (!buf) {
 		CAM_ERR(CAM_MEM, "Invalid params");
 		return -EINVAL;
 	}
 
+	if (cam_flags & CAM_MEM_FLAG_PROTECTED_MODE) {
+		CAM_ERR(CAM_MEM, "Secure/protected camera buffers unsupported on mainline");
+		return -EOPNOTSUPP;
+	}
+
 	if (tbl.alloc_profile_enable)
 		CAM_GET_TIMESTAMP(ts1);
 
-	if ((cam_flags & CAM_MEM_FLAG_CACHE) ||
-		(tbl.force_cache_allocs &&
-		(!(cam_flags & CAM_MEM_FLAG_PROTECTED_MODE)))) {
+	if ((cam_flags & CAM_MEM_FLAG_CACHE) || tbl.force_cache_allocs) {
 		CAM_DBG(CAM_MEM,
 			"Using CACHED heap, cam_flags=0x%x, force_cache_allocs=%d",
 			cam_flags, tbl.force_cache_allocs);
 		use_cached_heap = true;
-	} else if (cam_flags & CAM_MEM_FLAG_PROTECTED_MODE) {
-		use_cached_heap = true;
-		CAM_DBG(CAM_MEM,
-			"Using CACHED heap for secure, cam_flags=0x%x, force_cache_allocs=%d",
-			cam_flags, tbl.force_cache_allocs);
 	} else {
 		use_cached_heap = false;
 		CAM_DBG(CAM_MEM,
@@ -531,26 +512,12 @@ static int cam_mem_util_get_dma_buf(size_t len,
 			cam_flags, tbl.force_cache_allocs);
 	}
 
-	if (cam_flags & CAM_MEM_FLAG_PROTECTED_MODE) {
-		heap = tbl.secure_display_heap;
-
-		vmids[num_vmids] = VMID_CP_CAMERA;
-		perms[num_vmids] = PERM_READ | PERM_WRITE;
-		num_vmids++;
-
-		if (cam_flags & CAM_MEM_FLAG_CDSP_OUTPUT) {
-			CAM_DBG(CAM_MEM, "Secure mode CDSP flags");
-
-			vmids[num_vmids] = VMID_CP_CDSP;
-			perms[num_vmids] = PERM_READ | PERM_WRITE;
-			num_vmids++;
-		}
-	} else if (use_cached_heap) {
+	if (use_cached_heap) {
 		try_heap = tbl.camera_heap;
 		heap = tbl.system_heap;
 	} else {
 		try_heap = tbl.camera_uncached_heap;
-		heap = tbl.system_uncached_heap;
+		heap = tbl.system_uncached_heap ? tbl.system_uncached_heap : tbl.system_heap;
 	}
 
 	CAM_DBG(CAM_MEM, "Using heaps : try=%pK, heap=%pK", try_heap, heap);
@@ -567,7 +534,7 @@ static int cam_mem_util_get_dma_buf(size_t len,
 		*buf = dma_heap_buffer_alloc(try_heap, len, O_RDWR, 0);
 		if (IS_ERR_OR_NULL(*buf)) {
 			CAM_WARN(CAM_MEM,
-				"Failed in allocating from try heap, heap=%pK, len=%zu, err=%d",
+				"Failed in allocating from try heap, heap=%pK, len=%zu, err=%ld",
 				try_heap, len, PTR_ERR(*buf));
 			*buf = NULL;
 		}
@@ -585,26 +552,6 @@ static int cam_mem_util_get_dma_buf(size_t len,
 		}
 	}
 
-	if (cam_flags & CAM_MEM_FLAG_PROTECTED_MODE) {
-		if (num_vmids >= CAM_MAX_VMIDS) {
-			CAM_ERR(CAM_MEM, "Insufficient array size for vmids %d", num_vmids);
-			rc = -EINVAL;
-			goto end;
-		}
-
-		arg.nr_acl_entries = num_vmids;
-		arg.vmids = vmids;
-		arg.perms = perms;
-
-		rc = mem_buf_lend(*buf, &arg);
-		if (rc) {
-			CAM_ERR(CAM_MEM,
-				"Failed in buf lend rc=%d, buf=%pK, vmids [0]=0x%x, [1]=0x%x, [2]=0x%x",
-				rc, *buf, vmids[0], vmids[1], vmids[2]);
-			goto end;
-		}
-	}
-
 	CAM_DBG(CAM_MEM, "Allocate success, len=%zu, *buf=%pK", len, *buf);
 
 	if (tbl.alloc_profile_enable) {
@@ -614,9 +561,6 @@ static int cam_mem_util_get_dma_buf(size_t len,
 			len, microsec);
 	}
 
-	return rc;
-end:
-	dma_buf_put(*buf);
 	return rc;
 }
 #else

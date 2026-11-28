@@ -8,7 +8,7 @@
 
 #include <linux/version.h>
 #include <linux/dma-buf.h>
-#include <linux/dma-iommu.h>
+#include <linux/iosys-map.h>
 
 #include "cam_csiphy_dev.h"
 #include "cam_cpastop_hw.h"
@@ -16,20 +16,6 @@
 #if LINUX_VERSION_CODE < KERNEL_VERSION(5, 7, 0)
 
 #define VFL_TYPE_VIDEO VFL_TYPE_GRABBER
-
-#endif
-
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0)
-
-#include <linux/msm_ion.h>
-#include <linux/ion.h>
-#include <linux/qcom_scm.h>
-
-#else
-
-#include <linux/msm_ion.h>
-#include <linux/ion_kernel.h>
-#include <soc/qcom/scm.h>
 
 #endif
 

@@ -53,38 +53,15 @@ void cam_unreserve_icp_fw(struct cam_fw_alloc_info *icp_fw, size_t fw_length)
 
 int cam_ife_notify_safe_lut_scm(bool safe_trigger)
 {
-	const uint32_t smmu_se_ife = 0;
-	uint32_t camera_hw_version, rc = 0;
-
-	rc = cam_cpas_get_cpas_hw_version(&camera_hw_version);
-	if (!rc && qcom_scm_smmu_notify_secure_lut(smmu_se_ife, safe_trigger)) {
-		switch (camera_hw_version) {
-		case CAM_CPAS_TITAN_170_V100:
-		case CAM_CPAS_TITAN_170_V110:
-		case CAM_CPAS_TITAN_175_V100:
-			CAM_ERR(CAM_ISP, "scm call to enable safe failed");
-			rc = -EINVAL;
-			break;
-		default:
-			break;
-		}
-	}
-
-	return rc;
+	return 0;
 }
 
 int cam_csiphy_notify_secure_mode(struct csiphy_device *csiphy_dev,
 	bool protect, int32_t offset)
 {
-	int rc = 0;
-
 	if (offset >= CSIPHY_MAX_INSTANCES_PER_PHY) {
 		CAM_ERR(CAM_CSIPHY, "Invalid CSIPHY offset");
-		rc = -EINVAL;
-	} else if (qcom_scm_camera_protect_phy_lanes(protect,
-			csiphy_dev->csiphy_info[offset].csiphy_cpas_cp_reg_mask)) {
-		CAM_ERR(CAM_CSIPHY, "SCM call to hypervisor failed");
-		rc = -EINVAL;
+		return -EINVAL;
 	}
 
 	return 0;
@@ -92,11 +69,6 @@ int cam_csiphy_notify_secure_mode(struct csiphy_device *csiphy_dev,
 
 void cam_cpastop_scm_write(struct cam_cpas_hw_errata_wa *errata_wa)
 {
-	int reg_val;
-
-	qcom_scm_io_readl(errata_wa->data.reg_info.offset, &reg_val);
-	reg_val |= errata_wa->data.reg_info.value;
-	qcom_scm_io_writel(errata_wa->data.reg_info.offset, reg_val);
 }
 #else
 int cam_reserve_icp_fw(struct cam_fw_alloc_info *icp_fw, size_t fw_length)
@@ -200,8 +172,8 @@ void cam_smmu_util_iommu_custom(struct device *dev,
 
 int cam_compat_util_get_dmabuf_va(struct dma_buf *dmabuf, uintptr_t *vaddr)
 {
-	struct dma_buf_map mapping;
-	int error_code = dma_buf_vmap(dmabuf, &mapping);
+	struct iosys_map mapping = {};
+	int error_code = dma_buf_vmap_unlocked(dmabuf, &mapping);
 
 	if (error_code)
 		*vaddr = 0;
@@ -214,9 +186,9 @@ int cam_compat_util_get_dmabuf_va(struct dma_buf *dmabuf, uintptr_t *vaddr)
 
 void cam_compat_util_put_dmabuf_va(struct dma_buf *dmabuf, void *vaddr)
 {
-	struct dma_buf_map mapping = DMA_BUF_MAP_INIT_VADDR(vaddr);
+	struct iosys_map mapping = IOSYS_MAP_INIT_VADDR(vaddr);
 
-	dma_buf_vunmap(dmabuf, &mapping);
+	dma_buf_vunmap_unlocked(dmabuf, &mapping);
 }
 
 #else

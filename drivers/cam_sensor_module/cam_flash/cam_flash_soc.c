@@ -31,6 +31,67 @@ static int32_t cam_get_source_node_info(
 		soc_private->flash_type = CAM_FLASH_TYPE_PMIC;
 	}
 
+	if (of_property_present(of_node, "leds")) {
+		count = of_count_phandle_with_args(of_node, "leds", NULL);
+		if (count <= 0 || count > CAM_FLASH_MAX_LED_TRIGGERS) {
+			CAM_ERR(CAM_FLASH, "Invalid leds count: %d", count);
+			return -EINVAL;
+		}
+		fctrl->flash_num_sources = count;
+		fctrl->torch_num_sources = count;
+		fctrl->led_cldev_en = true;
+		for (i = 0; i < count; i++) {
+			struct led_classdev *lcdev;
+			u32 max_ua = 0, max_to_us = 0;
+
+			lcdev = devm_of_led_get(fctrl->soc_info.dev, i);
+			if (IS_ERR(lcdev)) {
+				rc = PTR_ERR(lcdev);
+				CAM_WARN(CAM_FLASH, "devm_of_led_get[%d] failed: %d",
+					i, rc);
+				while (i--) {
+					fctrl->pmic_lcdev[i] = NULL;
+					fctrl->pmic_flcdev[i] = NULL;
+				}
+				return rc;
+			}
+			fctrl->pmic_lcdev[i] = lcdev;
+			if (lcdev->flags & LED_DEV_CAP_FLASH)
+				fctrl->pmic_flcdev[i] = lcdev_to_flcdev(lcdev);
+
+			flash_src_node = of_parse_phandle(of_node, "leds", i);
+			if (flash_src_node) {
+				if (!of_property_read_u32(flash_src_node,
+					"flash-max-microamp", &max_ua))
+					soc_private->flash_max_current[i] =
+						max_ua / 1000;
+				else
+					soc_private->flash_max_current[i] = 1000;
+
+				if (!of_property_read_u32(flash_src_node,
+					"led-max-microamp", &max_ua))
+					soc_private->torch_max_current[i] =
+						max_ua / 1000;
+				else
+					soc_private->torch_max_current[i] = 300;
+
+				if (!of_property_read_u32(flash_src_node,
+					"flash-max-timeout-us", &max_to_us))
+					soc_private->flash_max_duration[i] =
+						max_to_us / 1000;
+				else
+					soc_private->flash_max_duration[i] = 1280;
+
+				of_node_put(flash_src_node);
+			}
+			soc_private->flash_op_current[i] =
+				soc_private->flash_max_current[i];
+			soc_private->torch_op_current[i] =
+				soc_private->torch_max_current[i];
+		}
+		return 0;
+	}
+
 	switch_src_node = of_parse_phandle(of_node, "switch-source", 0);
 	if (!switch_src_node) {
 		CAM_WARN(CAM_FLASH, "switch_src_node NULL");

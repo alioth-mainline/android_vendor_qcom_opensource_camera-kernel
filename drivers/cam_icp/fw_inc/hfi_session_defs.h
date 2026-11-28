@@ -173,6 +173,7 @@ struct hfi_cmd_ipebps_async {
 	union {
 		uint32_t direct[1];
 		uint32_t indirect;
+		DECLARE_FLEX_ARRAY(uint32_t, direct_flex);
 	} payload;
 } __packed;
 

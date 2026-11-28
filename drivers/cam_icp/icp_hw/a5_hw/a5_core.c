@@ -543,11 +543,8 @@ int cam_a5_process_cmd(void *device_priv, uint32_t cmd_type,
 		}
 
 		if (a5_soc->ubwc_config_ext) {
-			/* Invoke kernel API to determine DDR type */
-			ddr_type = of_fdt_get_ddrtype();
-			if ((ddr_type == DDR_TYPE_LPDDR5) ||
-				(ddr_type == DDR_TYPE_LPDDR5X))
-				index = 1;
+			/* OnePlus 8T (SM8250 kebab) uses LPDDR4X (index = 0) */
+			index = 0;
 
 			ubwc_cfg_ext = &a5_soc->uconfig.ubwc_cfg_ext;
 			ubwc_ipe_cfg[0] =

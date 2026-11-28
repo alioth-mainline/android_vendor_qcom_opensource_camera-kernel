@@ -9,6 +9,7 @@
 #include <linux/slab.h>
 #include <linux/gpio.h>
 #include <linux/of_gpio.h>
+#include <linux/pinctrl/consumer.h>
 #include "cam_soc_util.h"
 #include "cam_debug_util.h"
 #include "cam_cx_ipeak.h"
@@ -1049,6 +1050,7 @@ static int cam_soc_util_get_gpio_info(struct cam_hw_soc_info *soc_info)
 	int16_t gpio_array_size = 0;
 	struct cam_soc_gpio_data *gconf = NULL;
 	struct device_node *of_node = NULL;
+	const char *gpio_prop = "gpios";
 
 	if (!soc_info || !soc_info->dev)
 		return -EINVAL;
@@ -1061,19 +1063,23 @@ static int cam_soc_util_get_gpio_info(struct cam_hw_soc_info *soc_info)
 		return -EINVAL;
 	}
 
-	gpio_array_size = of_gpio_count(of_node);
+	if (of_property_present(of_node, "qcom,cam-gpio-list"))
+		gpio_prop = "qcom,cam-gpio-list";
+
+	gpio_array_size = of_count_phandle_with_args(of_node, gpio_prop,
+		"#gpio-cells");
 
 	if (gpio_array_size <= 0)
 		return 0;
 
-	CAM_DBG(CAM_UTIL, "gpio count %d", gpio_array_size);
+	CAM_DBG(CAM_UTIL, "gpio count %d (%s)", gpio_array_size, gpio_prop);
 
 	gpio_array = kcalloc(gpio_array_size, sizeof(uint16_t), GFP_KERNEL);
 	if (!gpio_array)
 		goto free_gpio_conf;
 
 	for (i = 0; i < gpio_array_size; i++) {
-		gpio_array[i] = of_get_gpio(of_node, i);
+		gpio_array[i] = of_get_named_gpio(of_node, gpio_prop, i);
 		CAM_DBG(CAM_UTIL, "gpio_array[%d] = %d", i, gpio_array[i]);
 	}
 
@@ -1158,7 +1164,8 @@ static int cam_soc_util_request_gpio_table(
 			}
 		}
 	} else {
-		gpio_free_array(gpio_tbl, size);
+		for (i = 0; i < size; i++)
+			gpio_free(gpio_tbl[i].gpio);
 	}
 
 	return rc;
@@ -1419,9 +1426,16 @@ int cam_soc_util_regulator_enable(struct regulator *rgltr,
 
 		rc = regulator_set_load(rgltr, rgltr_op_mode);
 		if (rc) {
-			CAM_ERR(CAM_UTIL, "%s set optimum mode failed",
-				rgltr_name);
-			return rc;
+			if (rc == -EOPNOTSUPP) {
+				CAM_DBG(CAM_UTIL,
+					"%s set load not supported, continuing",
+					rgltr_name);
+				rc = 0;
+			} else {
+				CAM_ERR(CAM_UTIL, "%s set optimum mode failed",
+					rgltr_name);
+				return rc;
+			}
 		}
 	}
 

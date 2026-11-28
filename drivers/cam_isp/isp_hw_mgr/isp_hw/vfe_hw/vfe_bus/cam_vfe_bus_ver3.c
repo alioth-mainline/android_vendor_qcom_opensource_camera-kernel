@@ -1836,14 +1836,9 @@ static int cam_vfe_bus_ver3_init_comp_grp(uint32_t index,
 		rsrc_data->comp_grp_type != CAM_VFE_BUS_VER3_COMP_GRP_1)
 		rsrc_data->ubwc_static_ctrl = 0;
 	else {
-		ddr_type = of_fdt_get_ddrtype();
-		if ((ddr_type == DDR_TYPE_LPDDR5) ||
-			(ddr_type == DDR_TYPE_LPDDR5X))
-			rsrc_data->ubwc_static_ctrl =
-				vfe_soc_private->ubwc_static_ctrl[1];
-		else
-			rsrc_data->ubwc_static_ctrl =
-				vfe_soc_private->ubwc_static_ctrl[0];
+		/* OnePlus 8T (SM8250 kebab) uses LPDDR4X */
+		rsrc_data->ubwc_static_ctrl =
+			vfe_soc_private->ubwc_static_ctrl[0];
 	}
 
 	list_add_tail(&comp_grp->list, &ver3_bus_priv->free_comp_grp);

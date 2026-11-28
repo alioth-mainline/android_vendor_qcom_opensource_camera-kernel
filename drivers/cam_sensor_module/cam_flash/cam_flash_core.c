@@ -384,33 +384,52 @@ static int cam_flash_ops(struct cam_flash_ctrl *flash_ctrl,
 
 	if (op == CAMERA_SENSOR_FLASH_OP_FIRELOW) {
 		for (i = 0; i < flash_ctrl->torch_num_sources; i++) {
-			if (flash_ctrl->torch_trigger[i]) {
-				max_current = soc_private->torch_max_current[i];
-				if (flash_data->led_current_ma[i] <=
-					max_current)
-					curr = flash_data->led_current_ma[i];
-				else
-					curr = max_current;
-			}
+			max_current = soc_private->torch_max_current[i];
+			if (flash_data->led_current_ma[i] <= max_current)
+				curr = flash_data->led_current_ma[i];
+			else
+				curr = max_current;
+
 			CAM_DBG(CAM_FLASH, "Led_Torch[%d]: Current: %d",
 				i, curr);
-			cam_res_mgr_led_trigger_event(
-				flash_ctrl->torch_trigger[i], curr);
+			if (flash_ctrl->led_cldev_en &&
+				flash_ctrl->pmic_lcdev[i]) {
+				enum led_brightness br = LED_OFF;
+
+				if (curr > 0 && max_current > 0) {
+					br = (curr *
+						flash_ctrl->pmic_lcdev[i]->max_brightness) /
+						max_current;
+					if (br == LED_OFF)
+						br = 1;
+				}
+				led_set_brightness(flash_ctrl->pmic_lcdev[i], br);
+			} else if (flash_ctrl->torch_trigger[i]) {
+				cam_res_mgr_led_trigger_event(
+					flash_ctrl->torch_trigger[i], curr);
+			}
 		}
 	} else if (op == CAMERA_SENSOR_FLASH_OP_FIREHIGH) {
 		for (i = 0; i < flash_ctrl->flash_num_sources; i++) {
-			if (flash_ctrl->flash_trigger[i]) {
-				max_current = soc_private->flash_max_current[i];
-				if (flash_data->led_current_ma[i] <=
-					max_current)
-					curr = flash_data->led_current_ma[i];
-				else
-					curr = max_current;
-			}
+			max_current = soc_private->flash_max_current[i];
+			if (flash_data->led_current_ma[i] <= max_current)
+				curr = flash_data->led_current_ma[i];
+			else
+				curr = max_current;
+
 			CAM_DBG(CAM_FLASH, "LED_Flash[%d]: Current: %d",
 				i, curr);
-			cam_res_mgr_led_trigger_event(
-				flash_ctrl->flash_trigger[i], curr);
+			if (flash_ctrl->led_cldev_en &&
+				flash_ctrl->pmic_flcdev[i]) {
+				led_set_flash_brightness(
+					flash_ctrl->pmic_flcdev[i],
+					curr * 1000);
+				led_set_flash_strobe(
+					flash_ctrl->pmic_flcdev[i], true);
+			} else if (flash_ctrl->flash_trigger[i]) {
+				cam_res_mgr_led_trigger_event(
+					flash_ctrl->flash_trigger[i], curr);
+			}
 		}
 	} else {
 		CAM_ERR(CAM_FLASH, "Wrong Operation: %d", op);
@@ -432,6 +451,19 @@ int cam_flash_off(struct cam_flash_ctrl *flash_ctrl)
 	if (!flash_ctrl) {
 		CAM_ERR(CAM_FLASH, "Flash control Null");
 		return -EINVAL;
+	}
+
+	if (flash_ctrl->led_cldev_en) {
+		int i;
+
+		for (i = 0; i < flash_ctrl->flash_num_sources; i++) {
+			if (flash_ctrl->pmic_flcdev[i])
+				led_set_flash_strobe(
+					flash_ctrl->pmic_flcdev[i], false);
+			if (flash_ctrl->pmic_lcdev[i])
+				led_set_brightness(
+					flash_ctrl->pmic_lcdev[i], LED_OFF);
+		}
 	}
 
 	if (flash_ctrl->switch_trigger)
@@ -1777,7 +1809,7 @@ int cam_flash_pmic_pkt_parser(struct cam_flash_ctrl *fctrl, void *arg)
 int cam_flash_publish_dev_info(struct cam_req_mgr_device_info *info)
 {
 	info->dev_id = CAM_REQ_MGR_DEVICE_FLASH;
-	strlcpy(info->name, CAM_FLASH_NAME, sizeof(info->name));
+	strscpy(info->name, CAM_FLASH_NAME, sizeof(info->name));
 	info->p_delay = CAM_FLASH_PIPELINE_DELAY;
 	info->trigger = CAM_TRIGGER_POINT_SOF;
 	return 0;

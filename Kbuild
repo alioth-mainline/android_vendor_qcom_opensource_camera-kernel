@@ -51,10 +51,11 @@ LINUXINCLUDE +=                                 \
 	-I$(CAMERA_KERNEL_ROOT)/include/uapi/camera \
 	-I$(CAMERA_KERNEL_ROOT)/
 # Optional include directories
-ccflags-$(CONFIG_MSM_GLOBAL_SYNX) += -I$(KERNEL_ROOT)/drivers/media/platform/msm/synx
+ccflags-$(CONFIG_MSM_GLOBAL_SYNX) += -I$(CAMERA_KERNEL_ROOT)/drivers/synx -I$(CAMERA_KERNEL_ROOT)/include
 
 # After creating lists, add content of 'ccflags-m' variable to 'ccflags-y' one.
 ccflags-y += ${ccflags-m}
+ccflags-y += -Wno-missing-prototypes -Wno-implicit-fallthrough -Wno-format -Wno-unused-function -Wno-unused-variable -Wno-array-bounds
 
 camera-y := \
 	drivers/cam_req_mgr/cam_req_mgr_core.o \
@@ -65,6 +66,7 @@ camera-y := \
 	drivers/cam_req_mgr/cam_req_mgr_timer.o \
 	drivers/cam_req_mgr/cam_req_mgr_debug.o \
 	drivers/cam_utils/cam_soc_util.o \
+	drivers/cam_utils/cam_gdsc_regulator.o \
 	drivers/cam_utils/cam_io_util.o \
 	drivers/cam_utils/cam_packet_util.o \
 	drivers/cam_utils/cam_debug_util.o \
@@ -89,6 +91,11 @@ camera-y := \
 	drivers/cam_cdm/cam_cdm_core_common.o \
 	drivers/cam_cdm/cam_cdm_virtual_core.o \
 	drivers/cam_cdm/cam_cdm_hw_core.o
+
+camera-$(CONFIG_MSM_GLOBAL_SYNX) += \
+	drivers/synx/synx.o \
+	drivers/synx/synx_util.o \
+	drivers/synx/synx_debugfs.o
 
 camera-$(CONFIG_QCOM_CX_IPEAK) += drivers/cam_utils/cam_cx_ipeak.o
 camera-$(CONFIG_QCOM_BUS_SCALING) += drivers/cam_utils/cam_soc_bus.o
@@ -207,7 +214,10 @@ camera-$(CONFIG_SPECTRA_SENSOR) += \
 	drivers/cam_sensor_module/cam_sensor_utils/cam_sensor_util.o \
 	drivers/cam_sensor_module/cam_hdmi_bdg/cam_hdmi_bdg_core.o \
 	drivers/cam_sensor_module/cam_hdmi_bdg/cam_hdmi_bdg_dev.o \
-	drivers/cam_sensor_module/cam_res_mgr/cam_res_mgr.o
+	drivers/cam_sensor_module/cam_res_mgr/cam_res_mgr.o \
+	drivers/cam_sensor_module/cam_flash/cam_flash_dev.o \
+	drivers/cam_sensor_module/cam_flash/cam_flash_core.o \
+	drivers/cam_sensor_module/cam_flash/cam_flash_soc.o
 
 #camera-$(CONFIG_LEDS_QPNP_FLASH_V2) += \
 #	drivers/cam_sensor_module/cam_flash/cam_flash_dev.o \

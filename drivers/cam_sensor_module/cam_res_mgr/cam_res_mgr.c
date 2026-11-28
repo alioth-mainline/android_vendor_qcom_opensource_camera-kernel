@@ -11,6 +11,8 @@
 #include <linux/gpio.h>
 #include <linux/of_gpio.h>
 #include "cam_debug_util.h"
+#include <linux/of_gpio.h>
+#include <linux/pinctrl/consumer.h>
 #include "cam_res_mgr_api.h"
 #include "cam_res_mgr_private.h"
 
@@ -608,10 +610,15 @@ static int cam_res_mgr_parse_dt(struct device *dev)
 	int rc = 0, i = 0;
 	struct device_node *of_node = NULL;
 	struct cam_res_mgr_dt *dt = &cam_res->dt;
+	const char *gpio_prop = "gpios";
 
 	of_node = dev->of_node;
 
-	dt->num_shared_gpio = of_gpio_count(of_node);
+	if (of_property_present(of_node, "qcom,cam-gpio-list"))
+		gpio_prop = "qcom,cam-gpio-list";
+
+	dt->num_shared_gpio = of_count_phandle_with_args(of_node, gpio_prop,
+		"#gpio-cells");
 	if (dt->num_shared_gpio > MAX_SHARED_GPIO_SIZE ||
 		dt->num_shared_gpio <= 0) {
 		/*
@@ -624,7 +631,7 @@ static int cam_res_mgr_parse_dt(struct device *dev)
 	}
 
 	for (i = 0; i < dt->num_shared_gpio; i++) {
-		dt->shared_gpio[i] = of_get_gpio(of_node, i);
+		dt->shared_gpio[i] = of_get_named_gpio(of_node, gpio_prop, i);
 		if (dt->shared_gpio[i] < 0) {
 			CAM_ERR(CAM_RES, "Get shared gpio array failed.");
 			return -EINVAL;
@@ -697,7 +704,7 @@ static int cam_res_mgr_probe(struct platform_device *pdev)
 	return 0;
 }
 
-static int cam_res_mgr_remove(struct platform_device *pdev)
+static void cam_res_mgr_remove(struct platform_device *pdev)
 {
 	if (cam_res) {
 		cam_res_mgr_free_res();
@@ -705,7 +712,7 @@ static int cam_res_mgr_remove(struct platform_device *pdev)
 		cam_res = NULL;
 	}
 
-	return 0;
+	return;
 }
 
 static const struct of_device_id cam_res_mgr_dt_match[] = {

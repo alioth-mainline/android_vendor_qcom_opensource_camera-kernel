@@ -11,6 +11,8 @@
 #include <linux/types.h>
 #include <linux/kernel.h>
 #include <linux/slab.h>
+#include <linux/vmalloc.h>
+#include "cam_soc_util.h"
 #include <linux/timer.h>
 #include <linux/delay.h>
 #include <linux/list.h>

@@ -178,10 +178,8 @@ static int hdmi_bdg_irq_handler_probe(struct platform_device *pdev)
 {
 	int ret = 0;
 
-	enum of_gpio_flags flags;
-
-	hdmi_bdg_irq_gpio = of_get_named_gpio_flags(pdev->dev.of_node,
-			"hdmi_bdg_irq_pin", 0, &flags);
+	hdmi_bdg_irq_gpio = of_get_named_gpio(pdev->dev.of_node,
+			"hdmi_bdg_irq_pin", 0);
 	ret = gpio_request(hdmi_bdg_irq_gpio, "hdmi_bdg_irq_pin");
 	if (ret) {
 		CAM_ERR(CAM_SENSOR, "Error! can't request irq pin %x", hdmi_bdg_irq_gpio);
@@ -215,8 +213,7 @@ static int hdmi_bdg_irq_handler_probe(struct platform_device *pdev)
 	ret = cdev_add(hdmi_bdg_irq_handler_cdev, hdmi_bdg_irq_handler_dev, 1);
 	if (ret)
 		goto fail_cdev_del;
-	hdmi_bdg_irq_handler_class = class_create(THIS_MODULE,
-			HDMI_BDG_IRQ_HANDLER_DEVNAME);
+	hdmi_bdg_irq_handler_class = class_create(HDMI_BDG_IRQ_HANDLER_DEVNAME);
 	if (IS_ERR(hdmi_bdg_irq_handler_class)) {
 		ret = PTR_ERR(hdmi_bdg_irq_handler_class);
 		goto fail_cdev_del;
@@ -239,7 +236,7 @@ fail_exit:
 	return ret;
 }
 
-static int hdmi_bdg_irq_handler_remove(struct platform_device *pdev)
+static void hdmi_bdg_irq_handler_remove(struct platform_device *pdev)
 {
 	gpio_free(hdmi_bdg_irq_gpio);
 	disable_irq(hdmi_bdg_irq);
@@ -249,7 +246,7 @@ static int hdmi_bdg_irq_handler_remove(struct platform_device *pdev)
 	device_destroy(hdmi_bdg_irq_handler_class, hdmi_bdg_irq_handler_dev);
 	class_destroy(hdmi_bdg_irq_handler_class);
 	unregister_chrdev_region(hdmi_bdg_irq_handler_dev, 1);
-	return 0;
+	return;
 }
 
 static struct platform_driver hdmi_bdg_irq_handler_drv = {

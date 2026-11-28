@@ -16,6 +16,17 @@
 #include <linux/regulator/consumer.h>
 #include <linux/debugfs.h>
 #include <linux/of_fdt.h>
+#include <linux/version.h>
+#include <linux/gpio.h>
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0)
+/* Linux 6.13+ removed legacy struct gpio; keep local compat definition */
+struct gpio {
+	unsigned int gpio;
+	unsigned long flags;
+	const char *label;
+};
+#endif
 
 #include "cam_io_util.h"
 #include <media/cam_defs.h>

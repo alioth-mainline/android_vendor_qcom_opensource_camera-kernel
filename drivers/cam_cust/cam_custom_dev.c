@@ -7,7 +7,6 @@
 #include <linux/io.h>
 #include <linux/of.h>
 #include <linux/module.h>
-#include <linux/ion.h>
 #include <linux/iommu.h>
 #include <linux/timer.h>
 #include <linux/kernel.h>
@@ -92,7 +91,7 @@ static const struct v4l2_subdev_internal_ops cam_custom_subdev_internal_ops = {
 	.open = cam_custom_subdev_open,
 };
 
-static int cam_custom_dev_remove(struct platform_device *pdev)
+static void cam_custom_dev_remove(struct platform_device *pdev)
 {
 	int rc = 0;
 	int i;
@@ -110,7 +109,7 @@ static int cam_custom_dev_remove(struct platform_device *pdev)
 		CAM_ERR(CAM_CUSTOM, "Unregister failed");
 
 	memset(&g_custom_dev, 0, sizeof(g_custom_dev));
-	return 0;
+	return;
 }
 
 static int cam_custom_dev_probe(struct platform_device *pdev)

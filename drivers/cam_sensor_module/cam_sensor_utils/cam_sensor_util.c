@@ -5,6 +5,7 @@
  */
 
 #include <linux/kernel.h>
+#include <linux/pinctrl/consumer.h>
 #include "cam_sensor_util.h"
 #include "cam_mem_mgr.h"
 #include "cam_res_mgr_api.h"
@@ -1750,7 +1751,9 @@ int cam_sensor_bob_pwm_mode_switch(struct cam_hw_soc_info *soc_info,
 	if (soc_info->rgltr[bob_reg_idx] != NULL) {
 		rc = regulator_set_load(soc_info->rgltr[bob_reg_idx],
 			op_current);
-		if (rc)
+		if (rc == -EOPNOTSUPP)
+			rc = 0;
+		else if (rc)
 			CAM_WARN(CAM_SENSOR,
 				"BoB PWM SetLoad failed rc: %d", rc);
 	}

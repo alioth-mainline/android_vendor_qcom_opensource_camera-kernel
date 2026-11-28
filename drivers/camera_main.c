@@ -6,6 +6,10 @@
 #include <linux/module.h>
 #include <linux/build_bug.h>
 
+#include "cam_gdsc_regulator.h"
+#ifdef CONFIG_MSM_GLOBAL_SYNX
+#include "synx_api.h"
+#endif
 #include "cam_req_mgr_dev.h"
 #include "cam_sync_api.h"
 #include "cam_smmu_api.h"
@@ -23,7 +27,7 @@
 #include "cam_csiphy_dev.h"
 #include "cam_eeprom_dev.h"
 #include "cam_ois_dev.h"
-//#include "cam_flash_dev.h"
+#include "cam_flash_dev.h"
 #include "cam_hdmi_bdg_dev.h"
 #include "a5_core.h"
 #include "ipe_core.h"
@@ -63,6 +67,10 @@ struct camera_submodule {
 };
 
 static const struct camera_submodule_component camera_base[] = {
+	{&cam_gdsc_regulator_init, &cam_gdsc_regulator_exit},
+#ifdef CONFIG_MSM_GLOBAL_SYNX
+	{&synx_init_module, &synx_exit_module},
+#endif
 	{&cam_req_mgr_init, &cam_req_mgr_exit},
 	{&cam_sync_init, &cam_sync_exit},
 	{&cam_smmu_init_module, &cam_smmu_exit_module},
@@ -98,7 +106,7 @@ static const struct camera_submodule_component camera_sensor[] = {
 	{&cam_sensor_driver_init, &cam_sensor_driver_exit},
 	{&cam_eeprom_driver_init, &cam_eeprom_driver_exit},
 	{&cam_ois_driver_init, &cam_ois_driver_exit},
-//	{&cam_flash_init_module, &cam_flash_exit_module},
+	{&cam_flash_init_module, &cam_flash_exit_module},
 	{&cam_hdmi_bdg_init_module, &cam_hdmi_bdg_exit_module},
 #endif
 };
@@ -289,3 +297,4 @@ module_exit(camera_exit);
 
 MODULE_DESCRIPTION("Spectra camera driver");
 MODULE_LICENSE("GPL v2");
+MODULE_IMPORT_NS("DMA_BUF");

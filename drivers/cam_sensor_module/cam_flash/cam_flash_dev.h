@@ -8,6 +8,7 @@
 #define _CAM_FLASH_DEV_H_
 
 #include <linux/leds.h>
+#include <linux/led-class-flash.h>
 #include <linux/platform_device.h>
 #include <linux/delay.h>
 #include <linux/io.h>
@@ -24,6 +25,16 @@
 #include <linux/leds-qpnp-flash.h>
 #elif IS_REACHABLE(CONFIG_LEDS_QTI_FLASH)
 #include <linux/leds-qti-flash.h>
+#else
+#ifndef QUERY_MAX_AVAIL_CURRENT
+#define QUERY_MAX_AVAIL_CURRENT 1
+#endif
+#ifndef ENABLE_REGULATOR
+#define ENABLE_REGULATOR 0
+#endif
+#ifndef DISABLE_REGULATOR
+#define DISABLE_REGULATOR 2
+#endif
 #endif
 
 #include "cam_req_mgr_util.h"
@@ -214,6 +225,9 @@ struct cam_flash_ctrl {
 	struct cam_flash_func_tbl           func_tbl;
 	struct led_trigger           *flash_trigger[CAM_FLASH_MAX_LED_TRIGGERS];
 	struct led_trigger           *torch_trigger[CAM_FLASH_MAX_LED_TRIGGERS];
+	struct led_classdev          *pmic_lcdev[CAM_FLASH_MAX_LED_TRIGGERS];
+	struct led_classdev_flash    *pmic_flcdev[CAM_FLASH_MAX_LED_TRIGGERS];
+	bool                          led_cldev_en;
 /* I2C related setting */
 	enum   cci_i2c_master_t             cci_i2c_master;
 	enum   cci_device_num               cci_num;
