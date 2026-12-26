@@ -1,3 +1,4 @@
+ifeq ($(filter camera-kernel,$(TARGET_KERNEL_EXT_MODULES)),)
 ifneq ($(wildcard $(TOP)/device/qcom/common/dlkm/Build_external_kernelmodule.mk),)
 ifeq ($(call is-board-platform-in-list, $(TARGET_BOARD_PLATFORM)),true)
 
@@ -41,3 +42,4 @@ endif
 
 endif # End of check for board platform
 endif # End of check for DLKM Build_external_kernelmodule.mk
+endif # End of check for TARGET_KERNEL_EXT_MODULES
