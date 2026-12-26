@@ -131,6 +131,7 @@ int cam_bps_deinit_hw(void *device_priv,
 		return -EINVAL;
 	}
 
+	mutex_lock(&bps_dev->hw_mutex);
 	rc = cam_bps_disable_soc_resources(soc_info, core_info->clk_enable);
 	if (rc)
 		CAM_ERR(CAM_ICP, "soc disable is failed: %d", rc);
@@ -142,6 +143,7 @@ int cam_bps_deinit_hw(void *device_priv,
 		else
 			core_info->cpas_start = false;
 	}
+	mutex_unlock(&bps_dev->hw_mutex);
 
 	return rc;
 }
@@ -409,9 +411,11 @@ int cam_bps_process_cmd(void *device_priv, uint32_t cmd_type,
 		break;
 	}
 	case CAM_ICP_BPS_CMD_DISABLE_CLK:
-		if (core_info->clk_enable == true)
+		mutex_lock(&bps_dev->hw_mutex);
+		if (core_info->clk_enable && core_info->cpas_start)
 			cam_bps_toggle_clk(soc_info, false);
 		core_info->clk_enable = false;
+		mutex_unlock(&bps_dev->hw_mutex);
 		break;
 	case CAM_ICP_BPS_CMD_RESET:
 		rc = cam_bps_cmd_reset(soc_info, core_info);
