@@ -2,49 +2,44 @@
 #ifndef _CAM_COMPAT_LINUX_OF_GPIO_H
 #define _CAM_COMPAT_LINUX_OF_GPIO_H
 
+#include <linux/errno.h>
 #include <linux/gpio.h>
 #include <linux/gpio/consumer.h>
+#include <linux/gpio/driver.h>
 #include <linux/of.h>
 #include <linux/property.h>
-#include <linux/string.h>
 
 static inline int of_get_named_gpio(const struct device_node *np,
 				    const char *propname, int index)
 {
-	char buf[64];
-	const char *con_id = propname;
-	struct gpio_desc *desc;
-	size_t len;
-	int gpio;
+	struct of_phandle_args args;
+	struct gpio_device *gdev;
+	int base, ret;
 
 	if (!np || !propname)
 		return -EINVAL;
 
-	if (!strcmp(propname, "gpios") || !strcmp(propname, "gpio")) {
-		con_id = NULL;
-	} else {
-		len = strlen(propname);
-		if (len > 6 && !strcmp(propname + len - 6, "-gpios") &&
-		    len - 6 < sizeof(buf)) {
-			memcpy(buf, propname, len - 6);
-			buf[len - 6] = '\0';
-			con_id = buf;
-		} else if (len > 5 && !strcmp(propname + len - 5, "-gpio") &&
-			   len - 5 < sizeof(buf)) {
-			memcpy(buf, propname, len - 5);
-			buf[len - 5] = '\0';
-			con_id = buf;
-		}
+	ret = of_parse_phandle_with_args(np, propname, "#gpio-cells", index,
+					 &args);
+	if (ret)
+		return ret;
+
+	if (args.args_count < 1) {
+		of_node_put(args.np);
+		return -EINVAL;
 	}
 
-	desc = fwnode_gpiod_get_index(of_fwnode_handle((struct device_node *)np),
-				      con_id, index, GPIOD_ASIS, NULL);
-	if (IS_ERR(desc))
-		return PTR_ERR(desc);
+	gdev = gpio_device_find_by_fwnode(of_fwnode_handle(args.np));
+	of_node_put(args.np);
+	if (!gdev)
+		return -EPROBE_DEFER;
 
-	gpio = desc_to_gpio(desc);
-	gpiod_put(desc);
-	return gpio;
+	base = gpio_device_get_base(gdev);
+	gpio_device_put(gdev);
+	if (base < 0)
+		return base;
+
+	return base + args.args[0];
 }
 
 static inline void gpio_set_value_cansleep(unsigned int gpio, int value)
