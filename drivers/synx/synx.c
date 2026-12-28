@@ -280,15 +280,7 @@ int synx_signal_core(struct synx_table_row *row, u32 status)
 	if (status == SYNX_STATE_SIGNALED_ERROR)
 		dma_fence_set_error(row->fence, -EINVAL);
 
-	rc = dma_fence_signal(row->fence);
-	if (rc < 0) {
-		pr_err("unable to signal synx at %d, err: %d\n",
-			row->index, rc);
-		if (status != SYNX_STATE_SIGNALED_ERROR) {
-			dma_fence_set_error(row->fence, -EINVAL);
-			status = SYNX_STATE_SIGNALED_ERROR;
-		}
-	}
+	dma_fence_signal(row->fence);
 
 	synx_callback_dispatch(row);
 

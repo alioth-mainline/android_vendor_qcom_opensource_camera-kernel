@@ -2063,9 +2063,8 @@ static int cam_smmu_map_buffer_validate(struct dma_buf *buf,
 	}
 
 	CAM_DBG(CAM_SMMU,
-		"iova=%pK, region_id=%d, paddr=0x%x, len=%d, dma_map_attrs=%d",
-		iova, region_id, (uint64_t)*paddr_ptr, *len_ptr,
-		attach->dma_map_attrs);
+		"iova=%pK, region_id=%d, paddr=0x%x, len=%d",
+		iova, region_id, (uint64_t)*paddr_ptr, *len_ptr);
 
 	if (iommu_cb_set.map_profile_enable) {
 		CAM_GET_TIMESTAMP(ts2);
@@ -2226,9 +2225,8 @@ static int cam_smmu_unmap_buf_and_remove_from_list(
 		mapping_info);
 
 	CAM_DBG(CAM_SMMU,
-		"region_id=%d, paddr=0x%x, len=%d, dma_map_attrs=%d",
-		mapping_info->region_id, mapping_info->paddr, mapping_info->len,
-		mapping_info->attach->dma_map_attrs);
+		"region_id=%d, paddr=0x%x, len=%d",
+		mapping_info->region_id, mapping_info->paddr, mapping_info->len);
 
 	if (iommu_cb_set.map_profile_enable)
 		CAM_GET_TIMESTAMP(ts1);
@@ -2781,7 +2779,9 @@ static int cam_smmu_map_stage2_buffer_and_add_to_list(int idx, int ion_fd,
 		goto err_put;
 	}
 
+#ifdef DMA_ATTR_DELAYED_UNMAP
 	attach->dma_map_attrs |= DMA_ATTR_SKIP_CPU_SYNC;
+#endif
 
 	table = dma_buf_map_attachment(attach, dma_dir);
 	if (IS_ERR_OR_NULL(table)) {
@@ -2922,7 +2922,9 @@ static int cam_smmu_secure_unmap_buf_and_remove_from_list(
 	}
 
 	/* skip cache operations */
+#ifdef DMA_ATTR_DELAYED_UNMAP
 	mapping_info->attach->dma_map_attrs |= DMA_ATTR_SKIP_CPU_SYNC;
+#endif
 
 	/* iommu buffer clean up */
 	dma_buf_unmap_attachment(mapping_info->attach,

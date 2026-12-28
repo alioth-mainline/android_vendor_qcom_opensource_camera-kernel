@@ -91,7 +91,7 @@ int synx_init_group_object(struct synx_table_row *table,
 	struct synx_obj_node *obj_node;
 
 	array = dma_fence_array_create(num_objs,
-				fences, synx_dev->dma_context, 1, false);
+				fences, synx_dev->dma_context, 1);
 	if (!array)
 		return -EINVAL;
 
@@ -164,8 +164,7 @@ int synx_activate(struct synx_table_row *row)
 	if (!row)
 		return -EINVAL;
 
-	/* move synx to ACTIVE state and register cb */
-	dma_fence_enable_sw_signaling(row->fence);
+	/* Linux 7.4 enables sw signaling automatically when callbacks attach */
 
 	return 0;
 }

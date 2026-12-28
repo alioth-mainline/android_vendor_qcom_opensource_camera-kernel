@@ -46,6 +46,7 @@ USERINCLUDE +=                              \
 	-I$(CAMERA_KERNEL_ROOT)/include/uapi/
 # Include Kernel headers
 LINUXINCLUDE +=                                 \
+	-I$(CAMERA_KERNEL_ROOT)/include/compat      \
 	-I$(KERNEL_ROOT)                            \
 	$(addprefix -I,$(cam_include_dirs))         \
 	-I$(CAMERA_KERNEL_ROOT)/include/uapi/camera \
