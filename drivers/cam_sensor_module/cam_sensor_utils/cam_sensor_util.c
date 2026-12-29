@@ -1652,6 +1652,16 @@ int cam_sensor_util_init_gpio_pin_tbl(
 
 		CAM_DBG(CAM_SENSOR, "gpio-standby %d",
 			gpio_num_info->gpio_num[SENSOR_STANDBY]);
+	} else if (gpio_num_info->valid[SENSOR_RESET]) {
+		/*
+		 * Xiaomi POCO F3 (alioth) CamX sensor modules send
+		 * power_seq_type=9 (SENSOR_STANDBY) for the reset GPIO when
+		 * only gpio-reset is declared in DT. Alias SENSOR_STANDBY to
+		 * gpio-reset so all 4 sensors come out of reset during probe.
+		 */
+		gpio_num_info->gpio_num[SENSOR_STANDBY] =
+			gpio_num_info->gpio_num[SENSOR_RESET];
+		gpio_num_info->valid[SENSOR_STANDBY] = 1;
 	}
 
 	rc = of_property_read_u32(of_node, "gpio-af-pwdm", &val);
