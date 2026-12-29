@@ -931,7 +931,6 @@ int cam_ois_driver_cmd(struct cam_ois_ctrl_t *o_ctrl, void *arg)
 		}
 		o_ctrl->cam_ois_state = CAM_OIS_CONFIG;
 		break;
-	case CAM_GET_OIS_EIS_HALL:
 	case CAM_FLUSH_REQ:
 		break;
 	default:
