@@ -2656,7 +2656,8 @@ int32_t cam_icp_hw_mgr_cb(uint32_t irq_status, void *data)
 	spin_lock_irqsave(&hw_mgr->hw_mgr_lock, flags);
 	task = cam_req_mgr_workq_get_task(icp_hw_mgr.msg_work);
 	if (!task) {
-		CAM_ERR(CAM_ICP, "no empty task");
+		CAM_ERR_RATE_LIMIT(CAM_ICP, "no empty task irq_status=0x%x",
+			irq_status);
 		spin_unlock_irqrestore(&hw_mgr->hw_mgr_lock, flags);
 		return -ENOMEM;
 	}
